@@ -12,6 +12,8 @@ const routes: [method: string, path: string, handler: Handler][] = [
 
   ['GET', '/admin/files', admin.listFiles],
   ['POST', '/admin/download', admin.download],
+  ['POST', '/admin/upload', admin.upload],
+  ['POST', '/admin/folders', admin.createFolder],
   ['GET', '/admin/links', admin.list],
   ['POST', '/admin/links', admin.create],
   ['PATCH', '/admin/links/:slug', admin.update],

@@ -82,7 +82,7 @@ export async function uploadUrl(key: string, size: number): Promise<{ url: strin
 export async function createFolder(prefix: string): Promise<void> {
   const dir = localDir()
   if (dir) return void (await mkdir(join(dir, prefix), { recursive: true }))
-  await s3().send(new PutObjectCommand({ Bucket: Bucket(), Key: prefix, Body: '' }))
+  await s3().send(new PutObjectCommand({ Bucket: Bucket(), Key: prefix, Body: '', ContentLength: 0 }))
 }
 
 export async function removeFile(key: string): Promise<void> {

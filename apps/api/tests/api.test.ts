@@ -54,7 +54,7 @@ afterEach(() => {
 
 describe('login', () => {
   it('exige login em todas as rotas do administrador', async () => {
-    for (const [m, p] of [['GET', '/admin/files'], ['POST', '/admin/download'], ['GET', '/admin/links'], ['POST', '/admin/links'], ['PATCH', '/admin/links/x'], ['DELETE', '/admin/links/x']]) {
+    for (const [m, p] of [['GET', '/admin/files'], ['POST', '/admin/download'], ['POST', '/admin/upload'], ['POST', '/admin/folders'], ['GET', '/admin/links'], ['POST', '/admin/links'], ['PATCH', '/admin/links/x'], ['DELETE', '/admin/links/x']]) {
       expect((await visitor(m!, p!)).status).toBe(401)
     }
     expect((await call('GET', '/admin/links')).status).toBe(200)
@@ -90,6 +90,24 @@ describe('login', () => {
     vi.stubEnv('ADMIN_EMAILS', ADMIN)
     expect((await call('POST', '/auth/logout')).status).toBe(200)
     expect((await call('GET', '/admin/links')).status).toBe(401)
+  })
+})
+
+describe('arquivos do administrador', () => {
+  it('envia para qualquer pasta, inclusive a raiz, e cria pastas', async () => {
+    expect((await call('POST', '/admin/upload', { path: 'fotos/sub', name: 'n.txt', size: 2 })).body.url).toMatch(/^\/dev-files\/fotos\/sub\/n\.txt\?/)
+    expect((await call('POST', '/admin/upload', { path: '', name: 'n.txt', size: 2 })).body.url).toMatch(/^\/dev-files\/n\.txt\?/)
+    expect((await call('POST', '/admin/folders', { path: '', name: 'nova' })).status).toBe(201)
+    expect((await call('GET', '/admin/files')).body.folders).toContain('nova')
+  })
+
+  it('recusa nomes inválidos e arquivos acima de 5 GB', async () => {
+    for (const name of ['', '..', 'a/b', undefined]) {
+      expect((await call('POST', '/admin/upload', { name, size: 1 })).status).toBe(400)
+      expect((await call('POST', '/admin/folders', { name })).status).toBe(400)
+    }
+    expect((await call('POST', '/admin/upload', { name: 'n', size: 5 * 1024 ** 3 })).status).toBe(200)
+    expect((await call('POST', '/admin/upload', { name: 'n', size: 5 * 1024 ** 3 + 1 })).status).toBe(413)
   })
 })
 

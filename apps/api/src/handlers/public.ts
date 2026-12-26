@@ -1,9 +1,9 @@
 // Rotas de quem tem o link. O visitante só informa caminhos relativos: a raiz vem sempre do link salvo,
 // e prazo e permissão são conferidos a cada chamada.
-import { HttpError, json, parseBody, type ApiEvent, type ApiResponse } from '../http.ts'
+import { json, parseBody, type ApiEvent, type ApiResponse } from '../http.ts'
 import * as files from '../lib/files.ts'
 import { openLink } from '../lib/links.ts'
-import { joinKey, toFileKey, toName, toPrefix } from '../lib/paths.ts'
+import { joinKey, toFileKey, toName, toPrefix, toSize } from '../lib/paths.ts'
 
 // GET /public/:slug — nunca devolve o caminho completo no bucket, só o nome do diretório
 export async function info(event: ApiEvent): Promise<ApiResponse> {
@@ -32,11 +32,8 @@ export async function download(event: ApiEvent): Promise<ApiResponse> {
 export async function upload(event: ApiEvent): Promise<ApiResponse> {
   const link = await openLink(event.params.slug!, 'upload')
   const body = parseBody(event)
-  const size = body.size
-  if (!Number.isInteger(size) || (size as number) < 0) throw new HttpError(400, 'Tamanho inválido')
-  if ((size as number) > link.maxUploadMb * 1024 * 1024) throw new HttpError(413, `O arquivo passa do limite de ${link.maxUploadMb} MB.`)
   const key = joinKey(link.prefix, toPrefix(body.path) + toName(body.name))
-  return json(200, await files.uploadUrl(key, size as number))
+  return json(200, await files.uploadUrl(key, toSize(body.size, link.maxUploadMb)))
 }
 
 // POST /public/:slug/folders { path, name }

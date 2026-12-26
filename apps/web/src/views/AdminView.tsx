@@ -6,6 +6,7 @@ import { formatDate, permissionLabels } from '../lib/format.ts'
 import { Breadcrumb, FileList, useListing } from '../components/FileList.tsx'
 import { CopyButton, LinkForm } from '../components/LinkForm.tsx'
 import { ConfirmModal } from '../components/Modal.tsx'
+import { UploadArea } from '../components/UploadArea.tsx'
 import { LoginView } from './LoginView.tsx'
 
 export function AdminView() {
@@ -63,6 +64,9 @@ function Files() {
         {path && <button type="button" className="btn btn-primary" onClick={() => setSharing(path)}><Link2 className="size-4" /> Compartilhar esta pasta</button>}
       </div>
       {error && <p role="alert" className="mb-3 text-sm text-danger">{error}</p>}
+      <div className="mb-4 space-y-4">
+        <UploadArea base="/admin" path={path} maxUploadMb={5120} onChange={state.reload} onOpenFolder={open} />
+      </div>
       <FileList state={state} onOpenFolder={name => open(full(name))} onDownload={download}
         folderAction={name => (
           <button type="button" className="icon-btn" aria-label={`Compartilhar ${name}`} title="Compartilhar" onClick={() => setSharing(full(name))}><Link2 className="size-4.5" /></button>

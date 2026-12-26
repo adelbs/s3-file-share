@@ -37,5 +37,11 @@ export function toName(raw: unknown): string {
   return raw
 }
 
+export function toSize(raw: unknown, maxMb: number): number {
+  if (!Number.isInteger(raw) || (raw as number) < 0) throw new HttpError(400, 'Tamanho inválido')
+  if ((raw as number) > maxMb * 1024 * 1024) throw new HttpError(413, `O arquivo passa do limite de ${maxMb} MB.`)
+  return raw as number
+}
+
 /** Junta a raiz (sempre definida pelo servidor) ao caminho já validado */
 export const joinKey = (root: string, relative: string) => checkSize(root + relative)

@@ -2,9 +2,9 @@
 import { HttpError, json, parseBody, type ApiEvent, type ApiResponse } from '../http.ts'
 import * as files from '../lib/files.ts'
 import {
-  createLink, DEFAULT_UPLOAD_MB, deleteLink, listLinks, parseExpiry, parseMaxUpload, parsePermissions, parseSlug, updateLink, type Link,
+  createLink, DEFAULT_UPLOAD_MB, deleteLink, listLinks, MAX_UPLOAD_MB, parseExpiry, parseMaxUpload, parsePermissions, parseSlug, updateLink, type Link,
 } from '../lib/links.ts'
-import { toFileKey, toPrefix } from '../lib/paths.ts'
+import { joinKey, toFileKey, toName, toPrefix, toSize } from '../lib/paths.ts'
 
 // GET /admin/files?path=&cursor=
 export const listFiles = async (event: ApiEvent): Promise<ApiResponse> =>
@@ -13,6 +13,19 @@ export const listFiles = async (event: ApiEvent): Promise<ApiResponse> =>
 // POST /admin/download { path }
 export const download = async (event: ApiEvent): Promise<ApiResponse> =>
   json(200, { url: await files.downloadUrl(toFileKey(parseBody(event).path)) })
+
+// POST /admin/upload { path, name, size } → { url, headers } para um PUT direto no S3
+export async function upload(event: ApiEvent): Promise<ApiResponse> {
+  const body = parseBody(event)
+  return json(200, await files.uploadUrl(joinKey(toPrefix(body.path), toName(body.name)), toSize(body.size, MAX_UPLOAD_MB)))
+}
+
+// POST /admin/folders { path, name }
+export async function createFolder(event: ApiEvent): Promise<ApiResponse> {
+  const body = parseBody(event)
+  await files.createFolder(joinKey(toPrefix(body.path), `${toName(body.name)}/`))
+  return json(201, { ok: true })
+}
 
 // GET /admin/links
 export const list = async (): Promise<ApiResponse> => json(200, { links: await listLinks() })
