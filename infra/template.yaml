@@ -1,0 +1,284 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: s3-file-share - links curtos e temporarios para diretorios de um bucket S3
+
+# CloudFront (domínio próprio) → S3 (site) e /api/* → API Gateway → uma Lambda → S3 / SES / SSM.
+# Upload e download vão direto do navegador para o S3, por URLs pré-assinadas.
+# Precisa ficar em us-east-1: é onde o CloudFront exige o certificado.
+
+Parameters:
+  AppDomainName:
+    Type: String
+    Description: Domínio do site (ex. share.exemplo.com.br)
+  HostedZoneId:
+    Type: AWS::Route53::HostedZone::Id
+    Description: Hosted zone do Route 53 onde o domínio será criado
+  AdminEmails:
+    Type: String
+    Description: E-mails dos administradores, separados por vírgula
+  SesFromEmail:
+    Type: String
+    Description: Remetente do código de acesso (domínio ou e-mail já verificado no SES)
+  JwtSecretParam:
+    Type: String
+    Default: /s3-file-share/jwt-secret
+    Description: Parâmetro SecureString criado por infra/create-jwt-secret.sh
+  FilesBucketName:
+    Type: String
+    Default: ''
+    AllowedPattern: '^[a-z0-9-]*$'
+    Description: Bucket existente com os arquivos (sem pontos no nome). Vazio = o stack cria um novo
+  FilesBucketRegion:
+    Type: String
+    Default: us-east-1
+    Description: Região do bucket existente
+
+Conditions:
+  CreateFilesBucket: !Equals [!Ref FilesBucketName, '']
+
+Resources:
+
+  # ── Dados: ficam na conta mesmo se o stack for apagado ──────────────────────
+
+  FilesBucket:
+    Type: AWS::S3::Bucket
+    Condition: CreateFilesBucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration: &private
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Sub 'https://${AppDomainName}']
+            AllowedMethods: [PUT]
+            AllowedHeaders: [content-type, if-none-match]
+            MaxAge: 3600
+      LifecycleConfiguration:
+        Rules:
+          - Id: limpa-envios-incompletos
+            Status: Enabled
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+
+  DataBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration: *private
+
+  # ── Site ────────────────────────────────────────────────────────────────────
+
+  AppBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration: *private
+
+  AppBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref AppBucket
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub '${AppBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
+
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref AppDomainName
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: !Ref AppDomainName
+          HostedZoneId: !Ref HostedZoneId
+
+  AppOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${AWS::StackName}-oac'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  # /admin e /{link} são rotas do site: qualquer endereço sem extensão abre o index.html
+  SpaRewriteFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub '${AWS::StackName}-spa'
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Rotas do site para index.html
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          if (request.uri.indexOf('.') === -1) request.uri = '/index.html';
+          return request;
+        }
+
+  SecurityHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub '${AWS::StackName}-headers'
+        SecurityHeadersConfig:
+          StrictTransportSecurity: { AccessControlMaxAgeSec: 31536000, Override: true }
+          ContentTypeOptions: { Override: true }
+          FrameOptions: { FrameOption: DENY, Override: true }
+          # O endereço da página é o próprio link secreto: nunca vai para outro site
+          ReferrerPolicy: { ReferrerPolicy: no-referrer, Override: true }
+          ContentSecurityPolicy:
+            ContentSecurityPolicy: !Sub
+              - "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://${Bucket}.s3.${Region}.amazonaws.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+              - Bucket: !If [CreateFilesBucket, !Ref FilesBucket, !Ref FilesBucketName]
+                Region: !If [CreateFilesBucket, !Ref AWS::Region, !Ref FilesBucketRegion]
+            Override: true
+        CustomHeadersConfig:
+          Items:
+            - { Header: X-Robots-Tag, Value: 'noindex, nofollow', Override: true }
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: !Ref AWS::StackName
+        Enabled: true
+        HttpVersion: http2and3
+        DefaultRootObject: index.html
+        Aliases: [!Ref AppDomainName]
+        ViewerCertificate:
+          AcmCertificateArn: !Ref Certificate
+          SslSupportMethod: sni-only
+          MinimumProtocolVersion: TLSv1.2_2021
+        Origins:
+          - Id: App
+            DomainName: !GetAtt AppBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt AppOriginAccessControl.Id
+            S3OriginConfig: { OriginAccessIdentity: '' }
+          - Id: Api
+            DomainName: !Sub '${Api}.execute-api.${AWS::Region}.amazonaws.com'
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+        DefaultCacheBehavior:
+          TargetOriginId: App
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # Managed-CachingOptimized
+          ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt SpaRewriteFunction.FunctionMetadata.FunctionARN
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: Api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+
+  DnsRecords:
+    Type: AWS::Route53::RecordSetGroup
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      RecordSets:
+        - Name: !Ref AppDomainName
+          Type: A
+          AliasTarget: &cloudfront
+            DNSName: !GetAtt Distribution.DomainName
+            HostedZoneId: Z2FDTNDATAQYW2  # fixa para todo CloudFront
+        - Name: !Ref AppDomainName
+          Type: AAAA
+          AliasTarget: *cloudfront
+
+  # ── API ─────────────────────────────────────────────────────────────────────
+
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-api'
+      RetentionInDays: 14
+
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: '$default'
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 50
+        ThrottlingRateLimit: 20
+      RouteSettings:
+        'POST /api/auth/request-otp': { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 1 }
+        'POST /api/auth/verify-otp': { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 1 }
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-api'
+      CodeUri: ../apps/api/dist
+      Handler: lambda.handler
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      MemorySize: 512
+      Timeout: 15
+      LoggingConfig: { LogGroup: !Ref ApiLogGroup }
+      Environment:
+        Variables:
+          DATA_BUCKET: !Ref DataBucket
+          FILES_BUCKET: !If [CreateFilesBucket, !Ref FilesBucket, !Ref FilesBucketName]
+          FILES_BUCKET_REGION: !If [CreateFilesBucket, !Ref AWS::Region, !Ref FilesBucketRegion]
+          ADMIN_EMAILS: !Ref AdminEmails
+          SES_FROM: !Ref SesFromEmail
+          JWT_SECRET_PARAM: !Ref JwtSecretParam
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+              Resource:
+                - !Sub '${DataBucket.Arn}/*'
+                - !Sub
+                  - 'arn:aws:s3:::${Bucket}/*'
+                  - Bucket: !If [CreateFilesBucket, !Ref FilesBucket, !Ref FilesBucketName]
+            # Sem ListBucket, o S3 responde "acesso negado" em vez de "não existe"
+            - Effect: Allow
+              Action: s3:ListBucket
+              Resource:
+                - !GetAtt DataBucket.Arn
+                - !Sub
+                  - 'arn:aws:s3:::${Bucket}'
+                  - Bucket: !If [CreateFilesBucket, !Ref FilesBucket, !Ref FilesBucketName]
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${JwtSecretParam}'
+            # Com o SES em sandbox, a permissão também é conferida no destinatário
+            - Effect: Allow
+              Action: ses:SendEmail
+              Resource: !Sub 'arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/*'
+      Events:
+        RequestOtp:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /api/auth/request-otp, Method: POST }
+        VerifyOtp:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /api/auth/verify-otp, Method: POST }
+        Default:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api }
+
+Outputs:
+  AppUrl:
+    Value: !Sub 'https://${AppDomainName}'
+  AppBucketName:
+    Value: !Ref AppBucket
+  DistributionId:
+    Value: !Ref Distribution
+  FilesBucketInUse:
+    Value: !If [CreateFilesBucket, !Ref FilesBucket, !Ref FilesBucketName]

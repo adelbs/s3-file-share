@@ -1,0 +1,20 @@
+{
+  "name": "s3-file-share",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Compartilhe diretórios de um bucket S3 por links curtos e temporários",
+  "workspaces": ["apps/api", "apps/web"],
+  "scripts": {
+    "dev": "npm run dev --workspace=apps/api & npm run dev --workspace=apps/web",
+    "dev:api": "npm run dev --workspace=apps/api",
+    "dev:web": "npm run dev --workspace=apps/web",
+    "test": "npm test --workspace=apps/api",
+    "typecheck": "npm run typecheck --workspace=apps/api && npm run typecheck --workspace=apps/web",
+    "build": "npm run build --workspace=apps/api && npm run build --workspace=apps/web",
+    "deploy:secret": "bash infra/create-jwt-secret.sh",
+    "deploy:infra": "npm run build --workspace=apps/api && cd infra && sam deploy",
+    "deploy:web": "bash infra/deploy-web.sh",
+    "deploy": "npm run deploy:infra && npm run deploy:web"
+  },
+  "engines": { "node": ">=22.18" }
+}

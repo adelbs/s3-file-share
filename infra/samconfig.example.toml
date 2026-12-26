@@ -1,0 +1,20 @@
+# Copie para infra/samconfig.toml (fora do Git) e preencha com os dados da sua conta.
+version = 0.1
+
+[default.global.parameters]
+stack_name = "s3-file-share"
+region = "us-east-1"
+
+[default.deploy.parameters]
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true
+resolve_s3 = true  # ou s3_bucket = "seu-bucket-de-deploy"
+parameter_overrides = [
+  "AppDomainName=share.exemplo.com.br",
+  "HostedZoneId=Z0000000000000",
+  "AdminEmails=voce@exemplo.com.br",
+  "SesFromEmail=no-reply@exemplo.com.br",
+  # Só para usar um bucket que já existe (sem estas linhas, o stack cria um):
+  # "FilesBucketName=meu-bucket",
+  # "FilesBucketRegion=us-east-1",
+]

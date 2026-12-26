@@ -1,0 +1,52 @@
+// Rotas do administrador (o roteador exige login em todas).
+import { HttpError, json, parseBody, type ApiEvent, type ApiResponse } from '../http.ts'
+import * as files from '../lib/files.ts'
+import {
+  createLink, DEFAULT_UPLOAD_MB, deleteLink, listLinks, parseExpiry, parseMaxUpload, parsePermissions, parseSlug, updateLink, type Link,
+} from '../lib/links.ts'
+import { toFileKey, toPrefix } from '../lib/paths.ts'
+
+// GET /admin/files?path=&cursor=
+export const listFiles = async (event: ApiEvent): Promise<ApiResponse> =>
+  json(200, await files.list(toPrefix(event.query.path), event.query.cursor))
+
+// POST /admin/download { path }
+export const download = async (event: ApiEvent): Promise<ApiResponse> =>
+  json(200, { url: await files.downloadUrl(toFileKey(parseBody(event).path)) })
+
+// GET /admin/links
+export const list = async (): Promise<ApiResponse> => json(200, { links: await listLinks() })
+
+// POST /admin/links { slug, path, permissions, expiresInHours, maxUploadMb? }
+export async function create(event: ApiEvent): Promise<ApiResponse> {
+  const body = parseBody(event)
+  const prefix = toPrefix(body.path)
+  if (!prefix) throw new HttpError(400, 'Escolha um diretório: o bucket inteiro não pode ser compartilhado.')
+  const link: Link = {
+    slug: parseSlug(body.slug),
+    prefix,
+    permissions: parsePermissions(body.permissions),
+    maxUploadMb: parseMaxUpload(body.maxUploadMb ?? DEFAULT_UPLOAD_MB),
+    createdAt: new Date().toISOString(),
+    expiresAt: parseExpiry(body.expiresInHours),
+  }
+  await createLink(link)
+  return json(201, { link })
+}
+
+// PATCH /admin/links/:slug { permissions?, expiresInHours?, maxUploadMb? } — expiresInHours renova a partir de agora
+export async function update(event: ApiEvent): Promise<ApiResponse> {
+  const body = parseBody(event)
+  const link = await updateLink(parseSlug(event.params.slug), {
+    ...(body.permissions !== undefined && { permissions: parsePermissions(body.permissions) }),
+    ...(body.maxUploadMb !== undefined && { maxUploadMb: parseMaxUpload(body.maxUploadMb) }),
+    ...(body.expiresInHours !== undefined && { expiresAt: parseExpiry(body.expiresInHours) }),
+  })
+  return json(200, { link })
+}
+
+// DELETE /admin/links/:slug — apaga só o link; os arquivos do diretório ficam
+export async function remove(event: ApiEvent): Promise<ApiResponse> {
+  await deleteLink(parseSlug(event.params.slug))
+  return json(200, { ok: true })
+}

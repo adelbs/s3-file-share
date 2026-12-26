@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+# Dados locais de desenvolvimento
+apps/api/data/
+# Configuração da sua conta (e-mail, bucket, domínio) — use os arquivos .example
+infra/samconfig.toml
+.aws-sam/
+.env
+.env.*
+!.env.example
