@@ -54,3 +54,7 @@ Informe `FilesBucketName` e `FilesBucketRegion` no `samconfig.toml` e libere o e
 ```bash
 aws s3api put-bucket-cors --bucket MEU-BUCKET --cors-configuration '{"CORSRules":[{"AllowedOrigins":["https://share.exemplo.com.br"],"AllowedMethods":["PUT"],"AllowedHeaders":["content-type","if-none-match"],"MaxAgeSeconds":3600}]}'
 ```
+
+## Licença
+
+[MIT](LICENSE)

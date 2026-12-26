@@ -2,6 +2,7 @@
   "name": "s3-file-share",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Compartilhe diretórios de um bucket S3 por links curtos e temporários",
   "workspaces": ["apps/api", "apps/web"],
   "scripts": {
