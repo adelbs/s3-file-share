@@ -44,16 +44,18 @@ npm run typecheck
 Requer [AWS CLI](https://aws.amazon.com/cli/), [SAM CLI](https://docs.aws.amazon.com/serverless-application-model/), um domínio no Route 53 e um remetente verificado no SES. Com o SES em sandbox, os e-mails dos administradores também precisam estar verificados.
 
 1. Copie `infra/samconfig.example.toml` para `infra/samconfig.toml` e preencha. Esse arquivo fica fora do Git.
-2. Prepare a conta e publique pela primeira vez, com um perfil de administrador e o código na `main`, com commit:
+2. Prepare a conta e publique pela primeira vez, com um perfil de administrador e o código na `main`, com commit. O `aws login` entra pelo navegador, sem chave permanente no computador, e exige o AWS CLI 2.32 ou mais novo:
 
    ```bash
+   aws login --profile admin
    AWS_PROFILE=admin npm run deploy:setup
+   aws logout --profile admin
    ```
 
    Mostra o que falta, pede confirmação e cria o stack `s3-file-share-base` (bucket de pacotes e teto de permissões), a chave das sessões, o app e o usuário `s3-file-share-deploy`, com a chave dele num perfil deste computador. Pode ser repetido: continua de onde parou.
 3. Daqui em diante, publique com `npm run deploy`. Ele usa o perfil `s3-file-share-deploy`, que só altera o que é deste app e não lê os arquivos, os links nem a chave das sessões.
 
-Continuam exigindo o administrador: `npm run deploy:base` (rodar de novo ao mudar `infra/base.yaml`), criar uma API nova e mudar a configuração dos buckets de dados e de arquivos. Permissão nova para a API entra primeiro no teto, em `infra/base.yaml`; sem isso, é negada.
+Continuam exigindo o administrador (`AWS_PROFILE=admin`): `npm run deploy:base` (rodar de novo ao mudar `infra/base.yaml`), criar uma API nova e mudar a configuração dos buckets de dados e de arquivos. Permissão nova para a API entra primeiro no teto, em `infra/base.yaml`; sem isso, é negada.
 
 ### Usar um bucket que já existe
 
