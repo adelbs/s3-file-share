@@ -2,7 +2,8 @@
 # Gera o site, envia ao S3 e limpa o cache do CloudFront.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-STACK="${STACK_NAME:-s3-file-share}"
+STACK=s3-file-share
+export AWS_PROFILE="${AWS_PROFILE:-s3-file-share-deploy}"
 
 output() {
   aws cloudformation describe-stacks --region us-east-1 --stack-name "$STACK" \

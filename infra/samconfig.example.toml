@@ -2,13 +2,16 @@
 version = 0.1
 
 [default.global.parameters]
-stack_name = "s3-file-share"
+stack_name = "s3-file-share"  # não mudar: as permissões usam este nome
 region = "us-east-1"
 
 [default.deploy.parameters]
 capabilities = "CAPABILITY_IAM"
 confirm_changeset = true
-resolve_s3 = true  # ou s3_bucket = "seu-bucket-de-deploy"
+fail_on_empty_changeset = false
+s3_bucket = "s3-file-share-deploy-CONTA-us-east-1-an"  # troque CONTA pelo número da sua conta
+s3_prefix = "s3-file-share"
+tags = "project=s3-file-share"
 parameter_overrides = [
   "AppDomainName=share.exemplo.com.br",
   "HostedZoneId=Z0000000000000",

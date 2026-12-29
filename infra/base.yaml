@@ -1,0 +1,74 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  s3-file-share-base - recursos fora do stack da aplicacao: o bucket dos pacotes do sam deploy e o teto de permissoes
+  dos papeis. O perfil de publicacao nao altera este stack. Criar ou atualizar (como administrador) - npm run deploy:base
+
+Parameters:
+  FilesBucketName:
+    Type: String
+    Default: ''
+    Description: O mesmo do template.yaml. Vazio = o bucket criado pelo stack
+
+Conditions:
+  HasOwnFilesBucket: !Not [!Equals [!Ref FilesBucketName, '']]
+
+Resources:
+  # Pacotes da Lambda enviados pelo sam deploy (só servem para rollback de deploys recentes)
+  DeployBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub 's3-file-share-deploy-${AWS::AccountId}-${AWS::Region}-an'
+      BucketNamespace: account-regional
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: expira-pacotes-antigos
+            Status: Enabled
+            ExpirationInDays: 90
+      Tags:
+        - Key: project
+          Value: s3-file-share
+
+  # Teto do que qualquer papel do projeto pode fazer, seja qual for a permissão que o template der a ele.
+  # O perfil de publicação só cria ou altera papéis com este teto (infra/iam-deploy-policy.json).
+  # Permissão nova no template que não esteja aqui é negada: incluir aqui antes, como administrador.
+  RoleBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: s3-file-share-boundary
+      Description: Teto de permissoes dos papeis do projeto
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: s3:ListBucket
+            Resource:
+              - arn:aws:s3:::s3-file-share-databucket-*
+              - !If [HasOwnFilesBucket, !Sub 'arn:aws:s3:::${FilesBucketName}', 'arn:aws:s3:::s3-file-share-filesbucket-*']
+          - Effect: Allow
+            Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+            Resource:
+              - arn:aws:s3:::s3-file-share-databucket-*/*
+              - !If [HasOwnFilesBucket, !Sub 'arn:aws:s3:::${FilesBucketName}/*', 'arn:aws:s3:::s3-file-share-filesbucket-*/*']
+          - Effect: Allow
+            Action: ssm:GetParameter
+            Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/s3-file-share/*'
+          - Effect: Allow
+            Action: ses:SendEmail
+            Resource: !Sub 'arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/*'
+          - Effect: Allow
+            Action: [logs:CreateLogGroup, logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/s3-file-share-*'
+
+Outputs:
+  DeployBucketName:
+    Value: !Ref DeployBucket

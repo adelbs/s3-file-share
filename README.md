@@ -44,12 +44,20 @@ npm run typecheck
 Requer [AWS CLI](https://aws.amazon.com/cli/), [SAM CLI](https://docs.aws.amazon.com/serverless-application-model/), um domínio no Route 53 e um remetente verificado no SES. Com o SES em sandbox, os e-mails dos administradores também precisam estar verificados.
 
 1. Copie `infra/samconfig.example.toml` para `infra/samconfig.toml` e preencha. Esse arquivo fica fora do Git.
-2. Crie a chave das sessões (uma vez): `npm run deploy:secret`
-3. Publique: `npm run deploy`
+2. Prepare a conta e publique pela primeira vez, com um perfil de administrador e o código na `main`, com commit:
+
+   ```bash
+   AWS_PROFILE=admin npm run deploy:setup
+   ```
+
+   Mostra o que falta, pede confirmação e cria o stack `s3-file-share-base` (bucket de pacotes e teto de permissões), a chave das sessões, o app e o usuário `s3-file-share-deploy`, com a chave dele num perfil deste computador. Pode ser repetido: continua de onde parou.
+3. Daqui em diante, publique com `npm run deploy`. Ele usa o perfil `s3-file-share-deploy`, que só altera o que é deste app e não lê os arquivos, os links nem a chave das sessões.
+
+Continuam exigindo o administrador: `npm run deploy:base` (rodar de novo ao mudar `infra/base.yaml`), criar uma API nova e mudar a configuração dos buckets de dados e de arquivos. Permissão nova para a API entra primeiro no teto, em `infra/base.yaml`; sem isso, é negada.
 
 ### Usar um bucket que já existe
 
-Informe `FilesBucketName` e `FilesBucketRegion` no `samconfig.toml` e libere o envio pelo site no CORS do bucket. **O comando abaixo substitui as regras de CORS atuais**; se já houver alguma (`aws s3api get-bucket-cors --bucket MEU-BUCKET`), junte as duas.
+Informe `FilesBucketName` e `FilesBucketRegion` no `samconfig.toml`, antes do `deploy:setup`, e libere o envio pelo site no CORS do bucket. **O comando abaixo substitui as regras de CORS atuais**; se já houver alguma (`aws s3api get-bucket-cors --bucket MEU-BUCKET`), junte as duas.
 
 ```bash
 aws s3api put-bucket-cors --bucket MEU-BUCKET --cors-configuration '{"CORSRules":[{"AllowedOrigins":["https://share.exemplo.com.br"],"AllowedMethods":["PUT"],"AllowedHeaders":["content-type","if-none-match"],"MaxAgeSeconds":3600}]}'

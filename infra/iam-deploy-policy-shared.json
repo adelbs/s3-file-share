@@ -1,0 +1,191 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "HttpApi",
+      "Effect": "Allow",
+      "Action": [
+        "apigateway:GET",
+        "apigateway:POST",
+        "apigateway:PUT",
+        "apigateway:PATCH",
+        "apigateway:DELETE"
+      ],
+      "Resource": "arn:aws:apigateway:us-east-1::/apis/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/project": "s3-file-share"
+        }
+      }
+    },
+    {
+      "Sid": "HttpApiCreateTagged",
+      "Effect": "Allow",
+      "Action": [
+        "apigateway:POST"
+      ],
+      "Resource": [
+        "arn:aws:apigateway:us-east-1::/apis",
+        "arn:aws:apigateway:us-east-1::/tags/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "s3-file-share"
+        }
+      }
+    },
+    {
+      "Sid": "HttpApiImport",
+      "Effect": "Allow",
+      "Action": "apigateway:PUT",
+      "Resource": "arn:aws:apigateway:us-east-1::/apis"
+    },
+    {
+      "Sid": "HttpApiReadTags",
+      "Effect": "Allow",
+      "Action": "apigateway:GET",
+      "Resource": "arn:aws:apigateway:us-east-1::/tags/*"
+    },
+    {
+      "Sid": "CloudFrontDistributionAndInvalidation",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:CreateDistribution",
+        "cloudfront:UpdateDistribution",
+        "cloudfront:DeleteDistribution",
+        "cloudfront:GetDistribution",
+        "cloudfront:GetDistributionConfig",
+        "cloudfront:TagResource",
+        "cloudfront:UntagResource",
+        "cloudfront:ListTagsForResource",
+        "cloudfront:CreateInvalidation",
+        "cloudfront:GetInvalidation"
+      ],
+      "Resource": "arn:aws:cloudfront::CONTA:distribution/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/project": "s3-file-share"
+        }
+      }
+    },
+    {
+      "Sid": "CloudFrontCreateTagged",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:CreateDistribution",
+        "cloudfront:TagResource"
+      ],
+      "Resource": "arn:aws:cloudfront::CONTA:distribution/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "s3-file-share"
+        }
+      }
+    },
+    {
+      "Sid": "CloudFrontReadAndCreate",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:CreateOriginAccessControl",
+        "cloudfront:GetOriginAccessControl*",
+        "cloudfront:CreateResponseHeadersPolicy",
+        "cloudfront:GetResponseHeadersPolicy*",
+        "cloudfront:GetCachePolicy",
+        "cloudfront:CreateFunction"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "CloudFrontOwnPolicies",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:UpdateOriginAccessControl",
+        "cloudfront:DeleteOriginAccessControl",
+        "cloudfront:UpdateResponseHeadersPolicy",
+        "cloudfront:DeleteResponseHeadersPolicy"
+      ],
+      "Resource": [
+        "arn:aws:cloudfront::CONTA:origin-access-control/PREENCHER_OAC",
+        "arn:aws:cloudfront::CONTA:response-headers-policy/PREENCHER_HEADERS"
+      ]
+    },
+    {
+      "Sid": "CloudFrontFunction",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:UpdateFunction",
+        "cloudfront:PublishFunction",
+        "cloudfront:DeleteFunction",
+        "cloudfront:DescribeFunction",
+        "cloudfront:GetFunction",
+        "cloudfront:TagResource",
+        "cloudfront:UntagResource",
+        "cloudfront:ListTagsForResource"
+      ],
+      "Resource": "arn:aws:cloudfront::CONTA:function/s3-file-share-*"
+    },
+    {
+      "Sid": "Certificate",
+      "Effect": "Allow",
+      "Action": [
+        "acm:DescribeCertificate",
+        "acm:DeleteCertificate",
+        "acm:AddTagsToCertificate",
+        "acm:RemoveTagsFromCertificate",
+        "acm:ListTagsForCertificate"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/project": "s3-file-share"
+        }
+      }
+    },
+    {
+      "Sid": "CertificateRequest",
+      "Effect": "Allow",
+      "Action": [
+        "acm:RequestCertificate",
+        "acm:AddTagsToCertificate"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "s3-file-share"
+        }
+      }
+    },
+    {
+      "Sid": "DnsRead",
+      "Effect": "Allow",
+      "Action": [
+        "route53:ListResourceRecordSets",
+        "route53:GetHostedZone"
+      ],
+      "Resource": "arn:aws:route53:::hostedzone/ZONA"
+    },
+    {
+      "Sid": "DnsOwnNames",
+      "Effect": "Allow",
+      "Action": "route53:ChangeResourceRecordSets",
+      "Resource": "arn:aws:route53:::hostedzone/ZONA",
+      "Condition": {
+        "ForAllValues:StringLike": {
+          "route53:ChangeResourceRecordSetsNormalizedRecordNames": [
+            "share.exemplo.com.br",
+            "*.share.exemplo.com.br"
+          ]
+        },
+        "Null": {
+          "route53:ChangeResourceRecordSetsNormalizedRecordNames": "false"
+        }
+      }
+    },
+    {
+      "Sid": "DnsChangeStatus",
+      "Effect": "Allow",
+      "Action": "route53:GetChange",
+      "Resource": "arn:aws:route53:::change/*"
+    }
+  ]
+}

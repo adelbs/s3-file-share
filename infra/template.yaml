@@ -223,6 +223,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub '${AWS::StackName}-api'
+      PermissionsBoundary: !Sub 'arn:aws:iam::${AWS::AccountId}:policy/s3-file-share-boundary'  # infra/base.yaml
       CodeUri: ../apps/api/dist
       Handler: lambda.handler
       Runtime: nodejs24.x
