@@ -30,6 +30,20 @@ export async function createFolder(event: ApiEvent): Promise<ApiResponse> {
   return json(201, { ok: true })
 }
 
+// POST /admin/delete { path } — só arquivos
+export async function removeFile(event: ApiEvent): Promise<ApiResponse> {
+  await files.removeFile(toFileKey(parseBody(event).path))
+  return json(200, { ok: true })
+}
+
+// POST /admin/folders/delete { path } — só pasta vazia
+export async function removeFolder(event: ApiEvent): Promise<ApiResponse> {
+  const prefix = toPrefix(parseBody(event).path)
+  if (!prefix) throw new HttpError(400, 'Escolha uma pasta.')
+  await files.removeEmptyFolder(prefix)
+  return json(200, { ok: true })
+}
+
 // GET /admin/links
 export const list = async (): Promise<ApiResponse> => json(200, { links: await listLinks() })
 

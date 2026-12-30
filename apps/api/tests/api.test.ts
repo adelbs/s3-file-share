@@ -1,6 +1,7 @@
 import { mkdtemp, mkdir, readdir, writeFile, access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { S3Client } from '@aws-sdk/client-s3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { dispatch } from '../src/router.ts'
 
@@ -54,7 +55,7 @@ afterEach(() => {
 
 describe('login', () => {
   it('exige login em todas as rotas do administrador', async () => {
-    for (const [m, p] of [['GET', '/admin/files'], ['POST', '/admin/download'], ['POST', '/admin/upload'], ['POST', '/admin/folders'], ['GET', '/admin/links'], ['POST', '/admin/links'], ['PATCH', '/admin/links/x'], ['DELETE', '/admin/links/x']]) {
+    for (const [m, p] of [['GET', '/admin/files'], ['POST', '/admin/download'], ['POST', '/admin/upload'], ['POST', '/admin/folders'], ['POST', '/admin/delete'], ['POST', '/admin/folders/delete'], ['GET', '/admin/links'], ['POST', '/admin/links'], ['PATCH', '/admin/links/x'], ['DELETE', '/admin/links/x']]) {
       expect((await visitor(m!, p!)).status).toBe(401)
     }
     expect((await call('GET', '/admin/links')).status).toBe(200)
@@ -153,6 +154,31 @@ describe('arquivos do administrador', () => {
     }
     expect((await call('POST', '/admin/upload', { path: 'fotos', name: 'n', size: 5 * 1024 ** 3 })).status).toBe(200)
     expect((await call('POST', '/admin/upload', { path: 'fotos', name: 'n', size: 5 * 1024 ** 3 + 1 })).status).toBe(413)
+  })
+})
+
+describe('remoção pelo administrador', () => {
+  it('remove arquivos em pastas e na raiz', async () => {
+    for (const path of ['fotos/a.txt', 'segredo.txt']) {
+      expect((await call('POST', '/admin/delete', { path })).status).toBe(200)
+      await expect(access(join(filesDir, path))).rejects.toThrow()
+    }
+    expect(await readdir(join(filesDir, 'fotos'))).toEqual(['sub'])
+  })
+
+  it('remove só pastas vazias', async () => {
+    await call('POST', '/admin/folders', { path: 'fotos', name: 'nova' })
+    expect((await call('POST', '/admin/folders/delete', { path: 'fotos/nova' })).status).toBe(200)
+    await mkdir(join(filesDir, 'com-subpasta/vazia'), { recursive: true })
+    for (const path of ['fotos', 'fotos/sub', 'com-subpasta']) expect((await call('POST', '/admin/folders/delete', { path })).status, path).toBe(409)
+    expect((await readdir(filesDir, { recursive: true })).sort()).toEqual(['com-subpasta', 'com-subpasta/vazia', 'fotos', 'fotos-privadas', 'fotos-privadas/c.txt', 'fotos/a.txt', 'fotos/sub', 'fotos/sub/b.txt', 'segredo.txt'])
+  })
+
+  it('recusa a raiz e caminhos inválidos', async () => {
+    for (const path of ['', undefined, '/', '..', 'fotos/..', '../system']) {
+      expect((await call('POST', '/admin/folders/delete', { path })).status, path).toBe(400)
+      expect((await call('POST', '/admin/delete', { path })).status, path).toBe(400)
+    }
   })
 })
 
@@ -272,6 +298,23 @@ describe('URLs assinadas do S3', () => {
     expect(url.searchParams.get('X-Amz-SignedHeaders')!.split(';')).toEqual(expect.arrayContaining(['content-length', 'if-none-match', 'host']))
     expect(url.searchParams.get('X-Amz-Expires')).toBe('300')
     expect([...url.searchParams.keys()].join()).not.toMatch(/checksum-crc/i)
+  })
+
+  it('ao remover uma pasta, apaga só o marcador dela', async () => {
+    const sent: { name: string; input: object }[] = []
+    let keys = ['fotos/vazia/']
+    vi.spyOn(S3Client.prototype, 'send').mockImplementation(async (command: { constructor: { name: string }; input: object }) => {
+      sent.push({ name: command.constructor.name, input: command.input })
+      return { Contents: keys.map(Key => ({ Key })) }
+    })
+    expect((await call('POST', '/admin/folders/delete', { path: 'fotos/vazia' })).status).toBe(200)
+    expect(sent.map(s => s.name)).toEqual(['ListObjectsV2Command', 'DeleteObjectCommand'])
+    expect(sent[1]!.input).toEqual({ Bucket: 'meu-bucket', Key: 'fotos/vazia/' })
+    for (keys of [['fotos/vazia/', 'fotos/vazia/a.txt'], ['fotos/vazia/sub/']]) {
+      sent.length = 0
+      expect((await call('POST', '/admin/folders/delete', { path: 'fotos/vazia' })).status).toBe(409)
+      expect(sent.map(s => s.name)).toEqual(['ListObjectsV2Command'])
+    }
   })
 
   it('baixa sempre como anexo', async () => {

@@ -46,6 +46,24 @@ function Files() {
   const state = useListing('/admin', path)
   const [sharing, setSharing] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [deleting, setDeleting] = useState<{ name: string; folder: boolean } | null>(null)
+  const [deleteError, setDeleteError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const askDelete = (name: string, folder: boolean) => { setDeleteError(''); setDeleting({ name, folder }) }
+
+  async function remove() {
+    setBusy(true)
+    setDeleteError('')
+    try {
+      await api('POST', deleting!.folder ? '/admin/folders/delete' : '/admin/delete', { path: full(deleting!.name) })
+      setDeleting(null)
+      state.reload()
+    } catch (e) {
+      setDeleteError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function download(name: string) {
     setError('')
@@ -67,10 +85,17 @@ function Files() {
       <div className="mb-4 space-y-4">
         <UploadArea base="/admin" path={path} maxUploadMb={5120} foldersOnly={!path} onChange={state.reload} onOpenFolder={open} />
       </div>
-      <FileList state={state} onOpenFolder={name => open(full(name))} onDownload={download}
-        folderAction={name => (
+      <FileList state={state} onOpenFolder={name => open(full(name))} onDownload={download} onDelete={name => askDelete(name, false)}
+        folderAction={name => <>
           <button type="button" className="icon-btn" aria-label={`Compartilhar ${name}`} title="Compartilhar" onClick={() => setSharing(full(name))}><Link2 className="size-4.5" /></button>
-        )} />
+          <button type="button" className="icon-btn hover:text-danger" aria-label={`Remover ${name}`} title="Remover pasta vazia" onClick={() => askDelete(name, true)}><Trash2 className="size-4.5" /></button>
+        </>} />
+      {deleting && (
+        <ConfirmModal title={deleting.folder ? 'Remover pasta' : 'Remover arquivo'} action="Remover" error={deleteError} busy={busy} onConfirm={remove} onClose={() => setDeleting(null)}
+          text={deleting.folder
+            ? <>A pasta <strong className="text-ink">{deleting.name}</strong> será removida. Só é possível remover pastas vazias.</>
+            : <><strong className="text-ink">{deleting.name}</strong> será apagado para todos e não poderá ser recuperado.</>} />
+      )}
       {sharing && <LinkForm path={sharing} onClose={() => setSharing(null)} />}
     </>
   )

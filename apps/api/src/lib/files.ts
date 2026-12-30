@@ -2,7 +2,7 @@
 // Em dev (LOCAL_FILES_DIR), uma pasta local faz o papel do bucket e o dev-server atende as URLs em /dev-files.
 import { S3Client, ListObjectsV2Command, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
-import { mkdir, readdir, rm, stat } from 'node:fs/promises'
+import { mkdir, readdir, rm, rmdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { HttpError } from '../http.ts'
 
@@ -83,6 +83,22 @@ export async function createFolder(prefix: string): Promise<void> {
   const dir = localDir()
   if (dir) return void (await mkdir(join(dir, prefix), { recursive: true }))
   await s3().send(new PutObjectCommand({ Bucket: Bucket(), Key: prefix, Body: '', ContentLength: 0 }))
+}
+
+/** Só pasta vazia. No S3, apaga apenas o marcador: um arquivo enviado nesse intervalo não se perde. */
+export async function removeEmptyFolder(prefix: string): Promise<void> {
+  const notEmpty = () => new HttpError(409, 'Esta pasta não está vazia.')
+  const dir = localDir()
+  if (dir) {
+    // rmdir nunca apaga pasta com conteúdo
+    return rmdir(join(dir, prefix)).catch((e: NodeJS.ErrnoException) => {
+      if (e.code === 'ENOTEMPTY' || e.code === 'EEXIST') throw notEmpty()
+      if (e.code !== 'ENOENT') throw e
+    })
+  }
+  const res = await s3().send(new ListObjectsV2Command({ Bucket: Bucket(), Prefix: prefix, MaxKeys: 2 }))
+  if (res.Contents?.some(o => o.Key !== prefix)) throw notEmpty()
+  await s3().send(new DeleteObjectCommand({ Bucket: Bucket(), Key: prefix }))
 }
 
 export async function removeFile(key: string): Promise<void> {
