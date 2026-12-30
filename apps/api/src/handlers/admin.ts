@@ -2,7 +2,7 @@
 import { HttpError, json, parseBody, type ApiEvent, type ApiResponse } from '../http.ts'
 import * as files from '../lib/files.ts'
 import {
-  createLink, DEFAULT_UPLOAD_MB, deleteLink, listLinks, MAX_UPLOAD_MB, parseExpiry, parseMaxUpload, parsePermissions, parseSlug, updateLink, type Link,
+  createLink, DEFAULT_UPLOAD_MB, deleteLink, expireLink, listLinks, MAX_UPLOAD_MB, parseExpiry, parseMaxUpload, parsePermissions, parseSlug, toView, updateLink, type Link,
 } from '../lib/links.ts'
 import { joinKey, toFileKey, toName, toPrefix, toSize } from '../lib/paths.ts'
 
@@ -45,7 +45,7 @@ export async function removeFolder(event: ApiEvent): Promise<ApiResponse> {
 }
 
 // GET /admin/links
-export const list = async (): Promise<ApiResponse> => json(200, { links: await listLinks() })
+export const list = async (): Promise<ApiResponse> => json(200, { links: (await listLinks()).map(toView) })
 
 // POST /admin/links { slug, path, permissions, expiresInHours, maxUploadMb? }
 export async function create(event: ApiEvent): Promise<ApiResponse> {
@@ -61,7 +61,7 @@ export async function create(event: ApiEvent): Promise<ApiResponse> {
     expiresAt: parseExpiry(body.expiresInHours),
   }
   await createLink(link)
-  return json(201, { link })
+  return json(201, { link: toView(link) })
 }
 
 // PATCH /admin/links/:slug { permissions?, expiresInHours?, maxUploadMb? } — expiresInHours renova a partir de agora
@@ -72,8 +72,12 @@ export async function update(event: ApiEvent): Promise<ApiResponse> {
     ...(body.maxUploadMb !== undefined && { maxUploadMb: parseMaxUpload(body.maxUploadMb) }),
     ...(body.expiresInHours !== undefined && { expiresAt: parseExpiry(body.expiresInHours) }),
   })
-  return json(200, { link })
+  return json(200, { link: toView(link) })
 }
+
+// POST /admin/links/:slug/expire
+export const expire = async (event: ApiEvent): Promise<ApiResponse> =>
+  json(200, { link: toView(await expireLink(parseSlug(event.params.slug))) })
 
 // DELETE /admin/links/:slug — apaga só o link; os arquivos do diretório ficam
 export async function remove(event: ApiEvent): Promise<ApiResponse> {

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ExternalLink, Link2, LogOut, Pencil, Trash2 } from 'lucide-react'
+import { ExternalLink, Link2, LogOut, Pencil, TimerOff, Trash2 } from 'lucide-react'
 import { api, session, startDownload, type Link } from '../lib/api.ts'
-import { formatDate, permissionLabels } from '../lib/format.ts'
 import { Breadcrumb, FileList, useListing } from '../components/FileList.tsx'
 import { CopyButton, LinkForm } from '../components/LinkForm.tsx'
+import { LinkInfo } from '../components/LinkInfo.tsx'
 import { ConfirmModal } from '../components/Modal.tsx'
+import { ShareDialog } from '../components/ShareDialog.tsx'
 import { UploadArea } from '../components/UploadArea.tsx'
 import { LoginView } from './LoginView.tsx'
 
@@ -96,7 +97,7 @@ function Files() {
             ? <>A pasta <strong className="text-ink">{deleting.name}</strong> será removida. Só é possível remover pastas vazias.</>
             : <><strong className="text-ink">{deleting.name}</strong> será apagado para todos e não poderá ser recuperado.</>} />
       )}
-      {sharing && <LinkForm path={sharing} onClose={() => setSharing(null)} />}
+      {sharing && <ShareDialog path={sharing} onClose={() => setSharing(null)} />}
     </>
   )
 }
@@ -106,57 +107,73 @@ function Links() {
   const [error, setError] = useState('')
   const [editing, setEditing] = useState<Link | null>(null)
   const [deleting, setDeleting] = useState<Link | null>(null)
-  const [deleteError, setDeleteError] = useState('')
+  const [expiring, setExpiring] = useState<Link | null>(null)
+  const [actionError, setActionError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   const load = () => api<{ links: Link[] }>('GET', '/admin/links').then(r => { setLinks(r.links); setError('') }, e => setError(e.message))
   useEffect(() => { load() }, [])
 
-  async function remove() {
+  async function run(method: string, path: string) {
+    setBusy(true)
+    setActionError('')
     try {
-      await api('DELETE', `/admin/links/${deleting!.slug}`)
+      await api(method, path)
       setDeleting(null)
+      setExpiring(null)
       load()
     } catch (e) {
-      setDeleteError((e as Error).message)
+      setActionError((e as Error).message)
+    } finally {
+      setBusy(false)
     }
   }
 
   if (error) return <p role="alert" className="panel p-6 text-sm text-danger">{error}</p>
   if (!links) return <p role="status" className="panel p-6 text-sm text-muted">Carregando…</p>
   if (!links.length) return <p className="panel p-6 text-sm text-muted">Nenhum link ainda. Em Arquivos, escolha uma pasta e toque em Compartilhar.</p>
+
+  const deleteButton = (link: Link) => (
+    <button type="button" className="icon-btn hover:text-danger" aria-label={`Excluir ${link.slug}`} title="Excluir link" onClick={() => { setActionError(''); setDeleting(link) }}><Trash2 className="size-4.5" /></button>
+  )
+  const active = links.filter(l => !l.expired)
+  const expired = links.filter(l => l.expired)
   return (
     <>
       <h1 className="sr-only">Links criados</h1>
-      <ul className="panel divide-y divide-line">
-        {links.map(link => {
-          const expired = Date.parse(link.expiresAt) <= Date.now()
-          return (
-            <li key={link.slug} className="flex flex-wrap items-center gap-x-2 gap-y-1 p-4">
-              <div className="min-w-0 flex-1 basis-64">
-                <p className="break-all font-mono text-sm font-semibold">/{link.slug}</p>
-                <p className="break-all text-sm text-muted">{link.prefix}</p>
-                <p className="mt-1 text-xs text-muted">
-                  <span className={expired ? 'font-semibold text-danger' : ''}>{expired ? 'Expirou' : 'Expira'} em {formatDate(link.expiresAt)}</span>
-                  {' · '}{link.permissions.map(p => permissionLabels[p]).join(', ')}
-                </p>
-              </div>
-              <div className="flex items-center">
-                {expired
-                  ? <button type="button" className="btn" onClick={() => setEditing(link)}>Renovar</button>
-                  : <>
-                      <CopyButton slug={link.slug} />
-                      <a className="icon-btn" href={`/${link.slug}`} target="_blank" rel="noreferrer" aria-label={`Abrir ${link.slug}`} title="Abrir"><ExternalLink className="size-4.5" /></a>
-                      <button type="button" className="icon-btn" aria-label={`Alterar ${link.slug}`} title="Alterar ou renovar" onClick={() => setEditing(link)}><Pencil className="size-4.5" /></button>
-                    </>}
-                <button type="button" className="icon-btn hover:text-danger" aria-label={`Excluir ${link.slug}`} title="Excluir link" onClick={() => { setDeleteError(''); setDeleting(link) }}><Trash2 className="size-4.5" /></button>
-              </div>
-            </li>
-          )
-        })}
-      </ul>
+      {active.length > 0 ? (
+        <ul className="panel divide-y divide-line" aria-label="Links válidos">
+          {active.map(link => (
+            <LinkInfo key={link.slug} link={link} showPath>
+              <CopyButton slug={link.slug} />
+              <a className="icon-btn" href={`/${link.slug}`} target="_blank" rel="noreferrer" aria-label={`Abrir ${link.slug}`} title="Abrir"><ExternalLink className="size-4.5" /></a>
+              <button type="button" className="icon-btn" aria-label={`Alterar ${link.slug}`} title="Alterar ou renovar" onClick={() => setEditing(link)}><Pencil className="size-4.5" /></button>
+              <button type="button" className="icon-btn" aria-label={`Expirar ${link.slug} agora`} title="Expirar agora" onClick={() => { setActionError(''); setExpiring(link) }}><TimerOff className="size-4.5" /></button>
+              {deleteButton(link)}
+            </LinkInfo>
+          ))}
+        </ul>
+      ) : <p className="panel p-6 text-sm text-muted">Nenhum link válido.</p>}
+      {expired.length > 0 && (
+        <section aria-labelledby="expirados" className="mt-8">
+          <h2 id="expirados" className="mb-2 text-sm font-semibold text-muted">Expirados</h2>
+          <ul className="panel divide-y divide-line">
+            {expired.map(link => (
+              <LinkInfo key={link.slug} link={link} showPath>
+                <button type="button" className="btn" aria-label={`Renovar ${link.slug}`} onClick={() => setEditing(link)}>Renovar</button>
+                {deleteButton(link)}
+              </LinkInfo>
+            ))}
+          </ul>
+        </section>
+      )}
       {editing && <LinkForm link={editing} path={editing.prefix} onClose={() => setEditing(null)} onSaved={load} />}
+      {expiring && (
+        <ConfirmModal title="Expirar link" action="Expirar agora" error={actionError} busy={busy} onConfirm={() => run('POST', `/admin/links/${expiring.slug}/expire`)} onClose={() => setExpiring(null)}
+          text={<>O endereço <strong className="text-ink">/{expiring.slug}</strong> para de funcionar, mas continua reservado e pode ser renovado. Downloads e envios já iniciados podem terminar.</>} />
+      )}
       {deleting && (
-        <ConfirmModal title="Excluir link" action="Excluir link" error={deleteError} onConfirm={remove} onClose={() => setDeleting(null)}
+        <ConfirmModal title="Excluir link" action="Excluir link" error={actionError} busy={busy} onConfirm={() => run('DELETE', `/admin/links/${deleting.slug}`)} onClose={() => setDeleting(null)}
           text={<>O endereço <strong className="text-ink">/{deleting.slug}</strong> para de funcionar e fica livre para outro link. Os arquivos continuam no bucket.</>} />
       )}
     </>

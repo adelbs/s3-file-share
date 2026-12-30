@@ -19,6 +19,7 @@ const routes: [method: string, path: string, handler: Handler][] = [
   ['GET', '/admin/links', admin.list],
   ['POST', '/admin/links', admin.create],
   ['PATCH', '/admin/links/:slug', admin.update],
+  ['POST', '/admin/links/:slug/expire', admin.expire],
   ['DELETE', '/admin/links/:slug', admin.remove],
 
   ['GET', '/public/:slug', pub.info],

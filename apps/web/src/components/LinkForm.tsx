@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Check, Copy, Shuffle } from 'lucide-react'
 import { api, type Link, type Permission } from '../lib/api.ts'
-import { formatDate, permissionLabels, randomSlug } from '../lib/format.ts'
+import { formatDate, permissionLabels } from '../lib/format.ts'
+import { isEasyToGuess, randomSlug } from '../lib/slug.ts'
 import { Modal } from './Modal.tsx'
 
 const MAX_HOURS = 720
@@ -22,12 +23,13 @@ export function CopyButton({ slug, label }: { slug: string; label?: string }) {
 }
 
 /** Criar (path) ou alterar/renovar (link) */
-export function LinkForm({ path, link, onClose, onSaved }: { path: string; link?: Link; onClose(): void; onSaved?(): void }) {
-  const [slug, setSlug] = useState(link?.slug ?? randomSlug)
+export function LinkForm({ path, link, notice, onClose, onSaved }: { path: string; link?: Link; notice?: string; onClose(): void; onSaved?(): void }) {
+  const [drawn, setDrawn] = useState(randomSlug)
+  const [slug, setSlug] = useState(link?.slug ?? drawn)
   const [permissions, setPermissions] = useState<Set<Permission>>(new Set(link?.permissions ?? ['view', 'download']))
   const [amount, setAmount] = useState('7')
   const [unit, setUnit] = useState<'d' | 'h'>('d')
-  const [renew, setRenew] = useState(!link || Date.parse(link.expiresAt) <= Date.now())
+  const [renew, setRenew] = useState(!link || link.expired)
   const [maxUploadMb, setMaxUploadMb] = useState(String(link?.maxUploadMb ?? 1024))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -39,6 +41,12 @@ export function LinkForm({ path, link, onClose, onSaved }: { path: string; link?
     if (!next.delete(p)) next.add(p)
     if (next.has('download') || next.has('delete')) next.add('view')
     setPermissions(next)
+  }
+
+  function draw() {
+    const next = randomSlug()
+    setDrawn(next)
+    setSlug(next)
   }
 
   async function submit(e: FormEvent) {
@@ -80,6 +88,7 @@ export function LinkForm({ path, link, onClose, onSaved }: { path: string; link?
   return (
     <Modal title={link ? `Alterar /${link.slug}` : 'Criar link'} onClose={onClose}>
       <form onSubmit={submit} className="space-y-5">
+        {notice && <p role="status" className="text-sm text-danger">{notice}</p>}
         <p className="text-sm text-muted">Diretório: <strong className="break-all text-ink">{path}</strong></p>
         {!link && (
           <div>
@@ -87,9 +96,10 @@ export function LinkForm({ path, link, onClose, onSaved }: { path: string; link?
             <div className="flex gap-2">
               <input id="slug" className="field font-mono" required minLength={3} maxLength={30} autoCapitalize="none" autoComplete="off" spellCheck={false}
                 aria-describedby="slug-help" value={slug} onChange={e => setSlug(e.target.value.toLowerCase())} />
-              <button type="button" className="btn" onClick={() => setSlug(randomSlug())}><Shuffle className="size-4" /> Sortear</button>
+              <button type="button" className="btn" onClick={draw}><Shuffle className="size-4" /> Sortear</button>
             </div>
-            <p id="slug-help" className="mt-1.5 break-all text-xs text-muted">{location.host}/{slug || '…'} — uma palavra comum é fácil de adivinhar.</p>
+            <p id="slug-help" className="mt-1.5 break-all text-xs text-muted">{location.host}/{slug || '…'}</p>
+            <p role="status" className="text-xs text-danger">{slug && slug !== drawn && isEasyToGuess(slug) ? 'Fácil de adivinhar. Para conteúdo sensível, use Sortear.' : ''}</p>
           </div>
         )}
         <fieldset>

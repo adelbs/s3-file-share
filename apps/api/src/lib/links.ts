@@ -62,6 +62,9 @@ export function parseMaxUpload(raw: unknown): number {
 
 export const isExpired = (link: Link) => Date.now() >= Date.parse(link.expiresAt)
 
+/** Link como a tela recebe. `expired` é calculado na hora, nunca gravado. */
+export const toView = (link: Link) => ({ ...link, expired: isExpired(link) })
+
 export async function createLink(link: Link): Promise<void> {
   try {
     await writeJsonIf(linkKey(link.slug), link, null)
@@ -78,6 +81,16 @@ export async function listLinks(): Promise<Link[]> {
 
 export async function updateLink(slug: string, changes: Partial<Pick<Link, 'permissions' | 'maxUploadMb' | 'expiresAt'>>): Promise<Link> {
   const link = await updateJson<Link, Link>(linkKey(slug), l => Object.assign(l, changes))
+  if (!link) throw new HttpError(404, 'Link não encontrado')
+  return link
+}
+
+/** Encerra antes do prazo. O endereço continua reservado, e o link pode ser renovado. */
+export async function expireLink(slug: string): Promise<Link> {
+  const link = await updateJson<Link, Link>(linkKey(slug), l => {
+    if (!isExpired(l)) l.expiresAt = new Date().toISOString()
+    return l
+  })
   if (!link) throw new HttpError(404, 'Link não encontrado')
   return link
 }

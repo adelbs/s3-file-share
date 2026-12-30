@@ -55,7 +55,7 @@ afterEach(() => {
 
 describe('login', () => {
   it('exige login em todas as rotas do administrador', async () => {
-    for (const [m, p] of [['GET', '/admin/files'], ['POST', '/admin/download'], ['POST', '/admin/upload'], ['POST', '/admin/folders'], ['POST', '/admin/delete'], ['POST', '/admin/folders/delete'], ['GET', '/admin/links'], ['POST', '/admin/links'], ['PATCH', '/admin/links/x'], ['DELETE', '/admin/links/x']]) {
+    for (const [m, p] of [['GET', '/admin/files'], ['POST', '/admin/download'], ['POST', '/admin/upload'], ['POST', '/admin/folders'], ['POST', '/admin/delete'], ['POST', '/admin/folders/delete'], ['GET', '/admin/links'], ['POST', '/admin/links'], ['PATCH', '/admin/links/x'], ['POST', '/admin/links/x/expire'], ['DELETE', '/admin/links/x']]) {
       expect((await visitor(m!, p!)).status).toBe(401)
     }
     expect((await call('GET', '/admin/links')).status).toBe(200)
@@ -213,6 +213,22 @@ describe('links', () => {
     expect((await call('PATCH', '/admin/links/fotos', { expiresInHours: 721 })).status).toBe(400)
     expect((await call('PATCH', '/admin/links/fotos', { expiresInHours: 1 })).status).toBe(200)
     expect((await visitor('GET', '/public/fotos')).status).toBe(200)
+  })
+
+  it('pode ser expirado antes do prazo, sem liberar o nome, e renovado depois', async () => {
+    await newLink()
+    const links = async () => (await call('GET', '/admin/links')).body.links
+    expect((await links())[0].expired).toBe(false)
+    const { status, body } = await call('POST', '/admin/links/fotos/expire')
+    expect([status, body.link.expired]).toEqual([200, true])
+    expect(await links()).toEqual([body.link])
+    expect((await visitor('GET', '/public/fotos')).status).toBe(410)
+    expect((await newLink()).status).toBe(409)
+    vi.useFakeTimers({ now: Date.now() + 60_000, toFake: ['Date'] })
+    expect((await call('POST', '/admin/links/fotos/expire')).body.link.expiresAt).toBe(body.link.expiresAt)
+    expect((await call('PATCH', '/admin/links/fotos', { expiresInHours: 1 })).body.link.expired).toBe(false)
+    expect((await visitor('GET', '/public/fotos')).status).toBe(200)
+    expect((await call('POST', '/admin/links/outro/expire')).status).toBe(404)
   })
 
   it('libera o nome ao excluir, sem apagar arquivos', async () => {

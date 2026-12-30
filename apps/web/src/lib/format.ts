@@ -13,16 +13,3 @@ export function formatSize(bytes: number): string {
 
 export const formatDate = (iso: string) =>
   iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
-
-/** Sem caracteres que se confundem (0/o, 1/l/i) */
-export function randomSlug(): string {
-  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789'
-  let out = ''
-  while (out.length < 10) {
-    for (const n of crypto.getRandomValues(new Uint8Array(16))) {
-      // Descarta a sobra para todas as letras terem a mesma chance
-      if (n < 256 - (256 % alphabet.length) && out.length < 10) out += alphabet[n % alphabet.length]
-    }
-  }
-  return out
-}

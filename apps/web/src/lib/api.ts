@@ -8,6 +8,8 @@ export interface Link {
   maxUploadMb: number
   createdAt: string
   expiresAt: string
+  /** Calculado pelo servidor: o relógio deste aparelho pode estar errado */
+  expired: boolean
 }
 export interface Listing {
   folders: string[]
