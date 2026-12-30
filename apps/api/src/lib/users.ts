@@ -10,7 +10,7 @@ export interface User {
   email: string
   /** Código de acesso pendente — só o hash é guardado */
   otp: { hash: string; expiresAt: string; sentAt: string } | null
-  otpAttempts: { count: number; lockedAt: string | null }
+  otpAttempts: { count: number; lastFailedAt?: string; lockedAt: string | null }
   sessions: Session[]
 }
 

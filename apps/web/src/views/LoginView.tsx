@@ -57,12 +57,13 @@ export function LoginView({ onLogin }: { onLogin(): void }) {
             <label htmlFor="code" className="label">Código</label>
             <input id="code" key="code" className="field font-mono text-xl! tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" autoFocus required
               pattern="\d{6}" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} />
+            <p className="mt-2 text-xs text-muted">Não chegou? Veja o spam e confira o e-mail digitado. Depois de 1 minuto, dá para pedir outro.</p>
           </div>
         )}
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <button type="submit" className="btn btn-primary w-full" disabled={loading}>{step === 'email' ? 'Enviar código' : 'Entrar'}</button>
         {step === 'code' && (
-          <button type="button" className="btn w-full" onClick={() => { setStep('email'); setCode(''); setError('') }}>Voltar</button>
+          <button type="button" className="btn w-full" onClick={() => { setStep('email'); setCode(''); setError('') }}>Trocar e-mail ou pedir outro código</button>
         )}
       </form>
     </main>

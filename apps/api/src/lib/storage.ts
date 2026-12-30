@@ -16,7 +16,9 @@ const Bucket = () => {
 }
 
 /** O arquivo mudou entre a leitura e a escrita, ou já existe na criação */
-export class ConflictError extends Error {}
+export class ConflictError extends Error {
+  override name = 'ConflictError'
+}
 
 const isMissingFile = (e: unknown) => (e as NodeJS.ErrnoException).code === 'ENOENT'
 const localEtag = (body: string) => createHash('sha256').update(body).digest('hex')

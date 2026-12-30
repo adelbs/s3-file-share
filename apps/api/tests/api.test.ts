@@ -74,8 +74,53 @@ describe('login', () => {
   it('bloqueia após 3 erros, mesmo em paralelo e com o código certo depois', async () => {
     await visitor('POST', '/auth/request-otp', { email: ADMIN })
     const tries = await Promise.all([1, 2, 3, 4].map(() => visitor('POST', '/auth/verify-otp', { email: ADMIN, code: wrongCode() })))
-    expect(tries.map(t => t.status).sort()).toEqual([401, 401, 429, 429])
-    expect((await visitor('POST', '/auth/verify-otp', { email: ADMIN, code: lastCode })).status).toBe(429)
+    expect(tries.map(t => t.status)).toEqual([401, 401, 401, 401])
+    expect((await visitor('POST', '/auth/verify-otp', { email: ADMIN, code: lastCode })).status).toBe(401)
+    vi.useFakeTimers({ now: Date.now() + 10 * 60_000 + 1, toFake: ['Date'] })
+    expect((await login()).status).toBe(200)
+  })
+
+  it('aceita o código certo depois de 2 erros', async () => {
+    await visitor('POST', '/auth/request-otp', { email: ADMIN })
+    for (let i = 0; i < 2; i++) await visitor('POST', '/auth/verify-otp', { email: ADMIN, code: wrongCode() })
+    expect((await visitor('POST', '/auth/verify-otp', { email: ADMIN, code: lastCode })).status).toBe(200)
+  })
+
+  it('não conta erros com mais de 10 minutos', async () => {
+    await visitor('POST', '/auth/request-otp', { email: ADMIN })
+    for (let i = 0; i < 2; i++) await visitor('POST', '/auth/verify-otp', { email: ADMIN, code: wrongCode() })
+    vi.useFakeTimers({ now: Date.now() + 11 * 60_000, toFake: ['Date'] })
+    await visitor('POST', '/auth/request-otp', { email: ADMIN })
+    await visitor('POST', '/auth/verify-otp', { email: ADMIN, code: wrongCode() })
+    expect((await visitor('POST', '/auth/verify-otp', { email: ADMIN, code: lastCode })).status).toBe(200)
+  })
+
+  it('responde do mesmo jeito para qualquer e-mail', async () => {
+    const attempt = async (email: string) => {
+      const responses = [await visitor('POST', '/auth/request-otp', { email })]
+      for (const code of [wrongCode(), wrongCode(), wrongCode(), wrongCode(), lastCode, 'abc', undefined]) {
+        responses.push(await visitor('POST', '/auth/verify-otp', { email, code }))
+      }
+      responses.push(await visitor('POST', '/auth/request-otp', { email }))
+      return responses
+    }
+    const admin = await attempt(ADMIN)
+    expect(admin.map(r => r.status)).toEqual([200, 401, 401, 401, 401, 401, 401, 401, 200])
+    expect(await attempt('x@example.com')).toEqual(admin)
+  })
+
+  it('mantém a resposta quando o envio ou a gravação falha, sem o e-mail no log', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const other = await visitor('POST', '/auth/request-otp', { email: 'x@example.com' })
+    const refused = await visitor('POST', '/auth/verify-otp', { email: 'x@example.com', code: '123456' })
+    vi.spyOn(console, 'log').mockImplementation(() => { throw new Error(`recusado: ${ADMIN}`) })
+    expect(await visitor('POST', '/auth/request-otp', { email: ADMIN })).toEqual(other)
+    // Um arquivo no lugar da pasta de dados: toda leitura e escrita falha
+    vi.stubEnv('LOCAL_DATA_DIR', join(filesDir, 'segredo.txt'))
+    expect(await visitor('POST', '/auth/request-otp', { email: ADMIN })).toEqual(other)
+    expect(await visitor('POST', '/auth/verify-otp', { email: ADMIN, code: '123456' })).toEqual(refused)
+    expect(log).toHaveBeenCalledTimes(3)
+    expect(JSON.stringify(log.mock.calls)).not.toContain(ADMIN)
   })
 
   it('recusa código vencido', async () => {
