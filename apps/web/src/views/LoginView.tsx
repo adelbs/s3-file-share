@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { InstallOffer } from '../components/InstallOffer.tsx'
 import { api, session } from '../lib/api.ts'
 
 export function LoginView({ onLogin }: { onLogin(): void }) {
@@ -66,6 +67,7 @@ export function LoginView({ onLogin }: { onLogin(): void }) {
           <button type="button" className="btn w-full" onClick={() => { setStep('email'); setCode(''); setError('') }}>Trocar e-mail ou pedir outro código</button>
         )}
       </form>
+      <InstallOffer />
     </main>
   )
 }

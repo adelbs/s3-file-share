@@ -38,6 +38,7 @@ npm run build
 | Dados do sistema em JSON | `apps/api/src/lib/storage.ts` |
 | Tela do administrador | `apps/web/src/views/AdminView.tsx` |
 | Tela do visitante | `apps/web/src/views/ShareView.tsx` |
+| Instalação como app (só do administrador) | `apps/web/src/lib/install.ts`, `apps/web/public/manifest.json` |
 | Cores e estilos comuns | `apps/web/src/index.css` |
 | Infraestrutura | `infra/template.yaml` (app), `infra/base.yaml` (teto e pacotes) |
 | Testes | `apps/api/tests/`, `tests/` (publicação) |

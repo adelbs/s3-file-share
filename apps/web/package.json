@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "icons": "rsvg-convert -w 192 public/favicon.svg -o public/pwa-192.png && rsvg-convert -w 512 public/favicon.svg -o public/pwa-512.png && rsvg-convert -w 512 icons/app-icon.svg -o public/pwa-maskable-512.png && rsvg-convert -w 180 icons/app-icon.svg -o public/apple-touch-icon.png"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

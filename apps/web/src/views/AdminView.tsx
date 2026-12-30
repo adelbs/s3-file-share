@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ExternalLink, Link2, LogOut, Pencil, TimerOff, Trash2 } from 'lucide-react'
 import { api, session, startDownload, type Link } from '../lib/api.ts'
+import { useManifest } from '../lib/install.ts'
 import { Breadcrumb, FileList, useListing } from '../components/FileList.tsx'
 import { CopyButton, LinkForm } from '../components/LinkForm.tsx'
+import { InstallButton } from '../components/InstallOffer.tsx'
 import { LinkInfo } from '../components/LinkInfo.tsx'
 import { ConfirmModal } from '../components/Modal.tsx'
 import { ShareDialog } from '../components/ShareDialog.tsx'
@@ -11,6 +13,7 @@ import { UploadArea } from '../components/UploadArea.tsx'
 import { LoginView } from './LoginView.tsx'
 
 export function AdminView() {
+  useManifest()
   const [logged, setLogged] = useState(() => !!session.get())
   const [params, setParams] = useSearchParams()
   if (!logged) return <LoginView onLogin={() => setLogged(true)} />
@@ -32,6 +35,7 @@ export function AdminView() {
             </button>
           ))}
         </nav>
+        <InstallButton />
         <button type="button" className="icon-btn" aria-label="Sair" title="Sair" onClick={logout}><LogOut className="size-4.5" /></button>
       </header>
       <main>{tab === 'links' ? <Links /> : <Files />}</main>

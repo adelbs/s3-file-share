@@ -138,7 +138,7 @@ Resources:
           ReferrerPolicy: { ReferrerPolicy: no-referrer, Override: true }
           ContentSecurityPolicy:
             ContentSecurityPolicy: !Sub
-              - "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://${Bucket}.s3.${Region}.amazonaws.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+              - "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self' https://${Bucket}.s3.${Region}.amazonaws.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
               - Bucket: !If [CreateFilesBucket, !Ref FilesBucket, !Ref FilesBucketName]
                 Region: !If [CreateFilesBucket, !Ref AWS::Region, !Ref FilesBucketRegion]
             Override: true

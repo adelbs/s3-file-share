@@ -7,6 +7,7 @@ Compartilhe diretórios de um bucket S3 por links curtos e temporários, como `s
 - Todo link expira, em no máximo **30 dias**, e pode ser renovado ou expirado antes do prazo.
 - O link dá acesso só ao diretório escolhido e às subpastas dele.
 - O endereço é sorteado (10 caracteres) ou uma palavra à sua escolha, sem repetição.
+- O administrador pode instalar o site como app, no celular e no computador.
 
 ## Rodar localmente
 
