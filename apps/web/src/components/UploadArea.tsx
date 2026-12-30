@@ -7,9 +7,9 @@ interface UploadItem { id: number; name: string; progress: number; status: 'send
 
 let nextId = 1
 
-/** Enviar arquivos e criar pastas em `path`. base: "/admin" ou "/public/{link}" */
-export function UploadArea({ base, path, maxUploadMb, onChange, onOpenFolder }: {
-  base: string; path: string; maxUploadMb: number; onChange(): void; onOpenFolder(path: string): void
+/** Enviar arquivos e criar pastas em `path`. base: "/admin" ou "/public/{link}". foldersOnly: aqui só dá para criar pastas */
+export function UploadArea({ base, path, maxUploadMb, foldersOnly = false, onChange, onOpenFolder }: {
+  base: string; path: string; maxUploadMb: number; foldersOnly?: boolean; onChange(): void; onOpenFolder(path: string): void
 }) {
   const [uploads, setUploads] = useState<UploadItem[]>([])
   const [dragging, setDragging] = useState(false)
@@ -61,15 +61,18 @@ export function UploadArea({ base, path, maxUploadMb, onChange, onOpenFolder }: 
 
   return (
     <>
-      <section aria-label="Enviar arquivos"
-        onDragOver={e => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)}
-        onDrop={e => { e.preventDefault(); setDragging(false); send([...e.dataTransfer.files]) }}
+      {/* Sem o preventDefault, o navegador abriria o arquivo solto aqui */}
+      <section aria-label={foldersOnly ? 'Criar pastas' : 'Enviar arquivos'}
+        onDragOver={e => { e.preventDefault(); if (foldersOnly) e.dataTransfer.dropEffect = 'none'; else setDragging(true) }} onDragLeave={() => setDragging(false)}
+        onDrop={e => { e.preventDefault(); setDragging(false); if (!foldersOnly) send([...e.dataTransfer.files]) }}
         className={`rounded-xl border-2 border-dashed p-5 text-center ${dragging ? 'border-accent bg-accent-soft' : 'border-line'}`}>
         <div className="flex flex-wrap justify-center gap-2">
-          <button type="button" className="btn btn-primary" onClick={() => input.current!.click()}><Upload className="size-4" /> Enviar arquivos</button>
+          {!foldersOnly && <button type="button" className="btn btn-primary" onClick={() => input.current!.click()}><Upload className="size-4" /> Enviar arquivos</button>}
           <button type="button" className="btn" onClick={() => { setError(''); setCreating(true) }}><FolderPlus className="size-4" /> Nova pasta</button>
         </div>
-        <p className="mt-3 text-xs text-muted">Ou arraste para cá. Até {maxUploadMb.toLocaleString('pt-BR')} MB por arquivo.</p>
+        <p className="mt-3 text-xs text-muted">
+          {foldersOnly ? 'Abra ou crie uma pasta para enviar arquivos.' : `Ou arraste para cá. Até ${maxUploadMb.toLocaleString('pt-BR')} MB por arquivo.`}
+        </p>
         <input ref={input} type="file" multiple hidden aria-label="Escolher arquivos" onChange={e => { send([...e.target.files!]); e.target.value = '' }} />
       </section>
       {uploads.length > 0 && (

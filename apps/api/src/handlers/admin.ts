@@ -14,10 +14,13 @@ export const listFiles = async (event: ApiEvent): Promise<ApiResponse> =>
 export const download = async (event: ApiEvent): Promise<ApiResponse> =>
   json(200, { url: await files.downloadUrl(toFileKey(parseBody(event).path)) })
 
-// POST /admin/upload { path, name, size } → { url, headers } para um PUT direto no S3
+// POST /admin/upload { path, name, size } → { url, headers } para um PUT direto no S3.
+// Nunca na raiz: links só apontam para diretórios, e o arquivo não poderia ser compartilhado.
 export async function upload(event: ApiEvent): Promise<ApiResponse> {
   const body = parseBody(event)
-  return json(200, await files.uploadUrl(joinKey(toPrefix(body.path), toName(body.name)), toSize(body.size, MAX_UPLOAD_MB)))
+  const prefix = toPrefix(body.path)
+  if (!prefix) throw new HttpError(400, 'Escolha uma pasta: não é possível enviar arquivos para a raiz.')
+  return json(200, await files.uploadUrl(joinKey(prefix, toName(body.name)), toSize(body.size, MAX_UPLOAD_MB)))
 }
 
 // POST /admin/folders { path, name }

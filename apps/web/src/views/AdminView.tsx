@@ -65,7 +65,7 @@ function Files() {
       </div>
       {error && <p role="alert" className="mb-3 text-sm text-danger">{error}</p>}
       <div className="mb-4 space-y-4">
-        <UploadArea base="/admin" path={path} maxUploadMb={5120} onChange={state.reload} onOpenFolder={open} />
+        <UploadArea base="/admin" path={path} maxUploadMb={5120} foldersOnly={!path} onChange={state.reload} onOpenFolder={open} />
       </div>
       <FileList state={state} onOpenFolder={name => open(full(name))} onDownload={download}
         folderAction={name => (

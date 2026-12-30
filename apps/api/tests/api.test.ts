@@ -139,20 +139,20 @@ describe('login', () => {
 })
 
 describe('arquivos do administrador', () => {
-  it('envia para qualquer pasta, inclusive a raiz, e cria pastas', async () => {
+  it('envia para qualquer pasta, menos a raiz, e cria pastas', async () => {
     expect((await call('POST', '/admin/upload', { path: 'fotos/sub', name: 'n.txt', size: 2 })).body.url).toMatch(/^\/dev-files\/fotos\/sub\/n\.txt\?/)
-    expect((await call('POST', '/admin/upload', { path: '', name: 'n.txt', size: 2 })).body.url).toMatch(/^\/dev-files\/n\.txt\?/)
+    for (const path of ['', undefined, null]) expect((await call('POST', '/admin/upload', { path, name: 'n.txt', size: 2 })).status).toBe(400)
     expect((await call('POST', '/admin/folders', { path: '', name: 'nova' })).status).toBe(201)
     expect((await call('GET', '/admin/files')).body.folders).toContain('nova')
   })
 
   it('recusa nomes inválidos e arquivos acima de 5 GB', async () => {
     for (const name of ['', '..', 'a/b', undefined]) {
-      expect((await call('POST', '/admin/upload', { name, size: 1 })).status).toBe(400)
+      expect((await call('POST', '/admin/upload', { path: 'fotos', name, size: 1 })).status).toBe(400)
       expect((await call('POST', '/admin/folders', { name })).status).toBe(400)
     }
-    expect((await call('POST', '/admin/upload', { name: 'n', size: 5 * 1024 ** 3 })).status).toBe(200)
-    expect((await call('POST', '/admin/upload', { name: 'n', size: 5 * 1024 ** 3 + 1 })).status).toBe(413)
+    expect((await call('POST', '/admin/upload', { path: 'fotos', name: 'n', size: 5 * 1024 ** 3 })).status).toBe(200)
+    expect((await call('POST', '/admin/upload', { path: 'fotos', name: 'n', size: 5 * 1024 ** 3 + 1 })).status).toBe(413)
   })
 })
 
@@ -238,6 +238,13 @@ describe('acesso pelo link', () => {
     expect((await visitor('POST', '/public/fotos/upload', { path: 'sub', name: 'n.txt', size: 2 })).status).toBe(expected.upload)
     expect((await visitor('POST', '/public/fotos/folders', { name: 'nova' })).status).toBe(expected.folders)
     expect((await visitor('POST', '/public/fotos/delete', { path: 'a.txt' })).status).toBe(expected.delete)
+  })
+
+  it('envia para a raiz do link', async () => {
+    await newLink({ permissions: ['upload'] })
+    for (const path of ['', undefined]) {
+      expect((await visitor('POST', '/public/fotos/upload', { path, name: 'n.txt', size: 2 })).body.url).toMatch(/^\/dev-files\/fotos\/n\.txt\?/)
+    }
   })
 
   it('limita o tamanho do envio', async () => {

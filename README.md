@@ -2,7 +2,7 @@
 
 Compartilhe diretórios de um bucket S3 por links curtos e temporários, como `share.exemplo.com.br/fotos`.
 
-- O administrador navega pelo bucket, envia arquivos, cria pastas e gera links para os diretórios que escolher.
+- O administrador navega pelo bucket, cria pastas, envia arquivos para elas e gera links para os diretórios que escolher.
 - Cada link define o que o visitante pode fazer: **ver a lista, baixar, enviar, remover**.
 - Todo link expira, em no máximo **30 dias**, e pode ser renovado.
 - O link dá acesso só ao diretório escolhido e às subpastas dele.
